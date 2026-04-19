@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>My Habits</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+        }
+
+        h1, h2 {
+            margin-bottom: 16px;
+        }
+
+        form {
+            margin-bottom: 20px;
+        }
+
+        input, select, button {
+            margin: 4px 0;
+            padding: 6px 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th, td {
+            border: 1px solid #ccc;
+            padding: 10px;
+            vertical-align: top;
+            text-align: left;
+        }
+
+        th {
+            background-color: #f5f5f5;
+        }
+
+        #habitMessage {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .actions button {
+            display: block;
+            margin-bottom: 6px;
+        }
+
+        .form-buttons {
+            margin-top: 10px;
+        }
+
+        .entries-box, .stats-box {
+            margin-top: 8px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .entry-item {
+            border-top: 1px solid #ddd;
+            padding-top: 6px;
+            margin-top: 6px;
+        }
+
+        .entry-actions button {
+            margin-right: 6px;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+    <h1>My Habits</h1>
+
+    <p>
+        Logged in as: <span th:text="${user.username}"></span>
+    </p>
+
+    <form th:action="@{/logout}" method="post">
+        <button type="submit">Logout</button>
+    </form>
+
+    <hr>
+
+    <h2 id="formTitle">Add Habit</h2>
+
+    <form id="habitForm">
+        <input type="hidden" id="habitId">
+
+        <div>
+            <label>Name:</label>
+            <input type="text" id="name" required>
+        </div>
+
+        <div>
+            <label>Description:</label>
+            <input type="text" id="description">
+        </div>
+
+        <div>
+            <label>Frequency:</label>
+            <select id="frequency" required>
+                <option value="DAILY">Daily</option>
+                <option value="WEEKLY">Weekly</option>
+            </select>
+        </div>
+
+        <div>
+            <label>Start date:</label>
+            <input type="date" id="startDate" required>
+        </div>
+
+        <div>
+            <label>Category:</label>
+            <select id="categoryId">
+                <option value="">No category</option>
+                <option th:each="category : ${categories}"
+                        th:value="${category.id}"
+                        th:text="${category.name}">
+                </option>
+            </select>
+        </div>
+
+        <div>
+            <label>Active:</label>
+            <select id="active">
+                <option value="true">True</option>
+                <option value="false">False</option>
+            </select>
+        </div>
+
+        <div class="form-buttons">
+            <button type="submit" id="saveButton">Save Habit</button>
+            <button type="button" id="cancelEditButton" onclick="cancelEdit()" style="display: none;">Cancel edit</button>
+        </div>
+    </form>
+
+    <p id="habitMessage"></p>
+
+    <hr>
+
+    <h2>Your habits</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Frequency</th>
+                <th>Start date</th>
+                <th>Active</th>
+                <th>Category</th>
+                <th>Stats</th>
+                <th>Entries</th>
+                <th>Add entry</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr th:each="habit : ${habits}">
+                <td th:text="${habit.name}"></td>
+                <td th:text="${habit.description}"></td>
+                <td th:text="${habit.frequency}"></td>
+                <td th:text="${habit.startDate}"></td>
+                <td th:text="${habit.active}"></td>
+                <td th:text="${habit.category != null ? habit.category.name : ''}"></td>
+                <td>
+                    <button type="button" th:attr="onclick=|loadStats(${habit.id})|">Show stats</button>
+                    <div class="stats-box" th:attr="id=|stats-${habit.id}|"></div>
+                </td>
+                <td>
+                    <button type="button" th:attr="onclick=|loadEntries(${habit.id})|">Show entries</button>
+                    <div class="entries-box" th:attr="id=|entries-${habit.id}|"></div>
+                </td>
+                <td>
+                    <input type="date" th:attr="id=|entryDate-${habit.id}|">
+                    <select th:attr="id=|completed-${habit.id}|">
+                        <option value="true">Completed</option>
+                        <option value="false">Not completed</option>
+                    </select>
+                    <input type="text" placeholder="Notes" th:attr="id=|notes-${habit.id}|">
+                    <button type="button" th:attr="onclick=|addEntry(${habit.id})|">Save entry</button>
+                    <div th:attr="id=|entry-msg-${habit.id}|"></div>
+                </td>
+                <td class="actions">
+                    <button type="button"
+                            th:attr="onclick=|editHabit(${habit.id}, '${habit.name}', '${habit.description}', '${habit.frequency}', '${habit.startDate}', '${habit.active}', ${habit.category != null ? habit.category.id : 'null'})|">
+                        Edit
+                    </button>
+                    <button type="button" th:attr="onclick=|deleteHabit(${habit.id})|">Delete</button>
+                    <div th:attr="id=|delete-msg-${habit.id}|"></div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script th:inline="javascript">
+        const userId = /*[[${user.id}]]*/ 0;
+
+        async function loadStats(habitId) {
+            const response = await fetch(`/api/stats/${habitId}`);
+
+            if (!response.ok) {
+                document.getElementById(`stats-${habitId}`).innerText = "Could not load stats";
+                return;
+            }
+
+            const stats = await response.json();
+
+            document.getElementById(`stats-${habitId}`).innerHTML =
+                `Total entries: ${stats.totalEntries}<br>` +
+                `Completed: ${stats.completedEntries}<br>` +
+                `Success rate: ${stats.successRate.toFixed(1)}%<br>` +
+                `Current streak: ${stats.currentStreak}`;
+        }
+
+        async function loadEntries(habitId) {
+            const response = await fetch(`/api/entries/habit/${habitId}`);
+
+            if (!response.ok) {
+                document.getElementById(`entries-${habitId}`).innerText = "Could not load entries";
+                return;
+            }
+
+            const entries = await response.json();
+
+            if (entries.length === 0) {
+                document.getElementById(`entries-${habitId}`).innerText = "No entries yet";
+                return;
+            }
+
+            let html = "";
+
+            entries.forEach(entry => {
+                const safeNotes = entry.notes ? entry.notes : "";
+
+                html += `
+                    <div class="entry-item">
+                        <strong>Date:</strong> ${entry.entryDate}<br>
+                        <strong>Status:</strong> ${entry.completed ? "Completed" : "Not completed"}<br>
+                        <strong>Notes:</strong> ${safeNotes}<br>
+
+                        <div class="entry-actions">
+                            <button type="button" onclick="editEntry(${entry.id}, ${habitId}, '${entry.entryDate}', ${entry.completed}, ${JSON.stringify(safeNotes).replace(/"/g, '&quot;')})">Edit entry</button>
+                            <button type="button" onclick="deleteEntry(${entry.id}, ${habitId})">Delete entry</button>
+                        </div>
+
+                        <div id="entry-edit-${entry.id}" style="display:none; margin-top:8px;">
+                            <input type="date" id="edit-entryDate-${entry.id}" value="${entry.entryDate}">
+                            <select id="edit-completed-${entry.id}">
+                                <option value="true" ${entry.completed ? "selected" : ""}>Completed</option>
+                                <option value="false" ${!entry.completed ? "selected" : ""}>Not completed</option>
+                            </select>
+                            <input type="text" id="edit-notes-${entry.id}" value="${safeNotes}">
+                            <button type="button" onclick="updateEntry(${entry.id}, ${habitId})">Update</button>
+                            <button type="button" onclick="cancelEntryEdit(${entry.id})">Cancel</button>
+                        </div>
+
+                        <div id="entry-action-msg-${entry.id}"></div>
+                    </div>
+                `;
+            });
+
+            document.getElementById(`entries-${habitId}`).innerHTML = html;
+        }
+
+        async function addEntry(habitId) {
+            const entryDate = document.getElementById(`entryDate-${habitId}`).value;
+            const completedValue = document.getElementById(`completed-${habitId}`).value;
+            const notes = document.getElementById(`notes-${habitId}`).value;
+
+            if (!entryDate) {
+                document.getElementById(`entry-msg-${habitId}`).innerText = "Choose a date";
+                return;
+            }
+
+            const data = {
+                entryDate: entryDate,
+                completed: completedValue === "true",
+                notes: notes,
+                habit: {
+                    id: habitId
+                }
+            };
+
+            const response = await fetch("/api/entries", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(data)
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                document.getElementById(`entry-msg-${habitId}`).innerText = errorText;
+                return;
+            }
+
+            await response.json();
+            document.getElementById(`entry-msg-${habitId}`).innerText = "Entry saved successfully";
+            document.getElementById(`entryDate-${habitId}`).value = "";
+            document.getElementById(`completed-${habitId}`).value = "true";
+            document.getElementById(`notes-${habitId}`).value = "";
+            loadStats(habitId);
+            loadEntries(habitId);
+        }
+
+        function editEntry(entryId, habitId, entryDate, completed, notes) {
+            document.getElementById(`entry-edit-${entryId}`).style.display = "block";
+            document.getElementById(`edit-entryDate-${entryId}`).value = entryDate;
+            document.getElementById(`edit-completed-${entryId}`).value = completed.toString();
+            document.getElementById(`edit-notes-${entryId}`).value = notes === "null" ? "" : notes;
+            document.getElementById(`entry-action-msg-${entryId}`).innerText = "";
+        }
+
+        function cancelEntryEdit(entryId) {
+            document.getElementById(`entry-edit-${entryId}`).style.display = "none";
+            document.getElementById(`entry-action-msg-${entryId}`).innerText = "";
+        }
+
+        async function updateEntry(entryId, habitId) {
+            const entryDate = document.getElementById(`edit-entryDate-${entryId}`).value;
+            const completed = document.getElementById(`edit-completed-${entryId}`).value === "true";
+            const notes = document.getElementById(`edit-notes-${entryId}`).value;
+
+            if (!entryDate) {
+                document.getElementById(`entry-action-msg-${entryId}`).innerText = "Choose a date";
+                return;
+            }
+
+            const data = {
+                entryDate: entryDate,
+                completed: completed,
+                notes: notes
+            };
+
+            const response = await fetch(`/api/entries/${entryId}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(data)
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                document.getElementById(`entry-action-msg-${entryId}`).innerText = errorText;
+                return;
+            }
+
+            await response.json();
+            document.getElementById(`entry-action-msg-${entryId}`).innerText = "Entry updated successfully";
+            loadStats(habitId);
+            loadEntries(habitId);
+        }
+
+        async function deleteEntry(entryId, habitId) {
+            const confirmed = confirm("Delete this entry?");
+
+            if (!confirmed) {
+                return;
+            }
+
+            const response = await fetch(`/api/entries/${entryId}`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                document.getElementById(`entry-action-msg-${entryId}`).innerText = errorText;
+                return;
+            }
+
+            loadStats(habitId);
+            loadEntries(habitId);
+        }
+
+        function editHabit(id, name, description, frequency, startDate, active, categoryId) {
+            document.getElementById("habitId").value = id;
+            document.getElementById("name").value = name;
+            document.getElementById("description").value = description === 'null' ? '' : description;
+            document.getElementById("frequency").value = frequency;
+            document.getElementById("startDate").value = startDate;
+            document.getElementById("active").value = active.toString();
+            document.getElementById("categoryId").value = categoryId === null || categoryId === 'null' ? '' : categoryId;
+
+            document.getElementById("formTitle").innerText = "Edit Habit";
+            document.getElementById("saveButton").innerText = "Update Habit";
+            document.getElementById("cancelEditButton").style.display = "inline-block";
+            document.getElementById("habitMessage").innerText = "";
+
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function cancelEdit() {
+            document.getElementById("habitId").value = "";
+            document.getElementById("name").value = "";
+            document.getElementById("description").value = "";
+            document.getElementById("frequency").value = "DAILY";
+            document.getElementById("startDate").value = "";
+            document.getElementById("active").value = "true";
+            document.getElementById("categoryId").value = "";
+
+            document.getElementById("formTitle").innerText = "Add Habit";
+            document.getElementById("saveButton").innerText = "Save Habit";
+            document.getElementById("cancelEditButton").style.display = "none";
+            document.getElementById("habitMessage").innerText = "";
+        }
+
+        async function deleteHabit(habitId) {
+            const confirmed = confirm("Delete this habit?");
+
+            if (!confirmed) {
+                return;
+            }
+
+            const response = await fetch(`/api/habits/${habitId}`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                document.getElementById(`delete-msg-${habitId}`).innerText = errorText;
+                return;
+            }
+
+            document.getElementById(`delete-msg-${habitId}`).innerText = "Habit deleted";
+            window.location.reload();
+        }
+
+        document.getElementById("habitForm").addEventListener("submit", async function(e) {
+            e.preventDefault();
+
+            const habitId = document.getElementById("habitId").value;
+            const categoryIdValue = document.getElementById("categoryId").value;
+
+            const data = {
+                name: document.getElementById("name").value,
+                description: document.getElementById("description").value,
+                frequency: document.getElementById("frequency").value,
+                startDate: document.getElementById("startDate").value,
+                active: document.getElementById("active").value === "true",
+                user: {
+                    id: userId
+                },
+                category: categoryIdValue ? { id: parseInt(categoryIdValue) } : null
+            };
+
+            const url = habitId ? `/api/habits/${habitId}` : "/api/habits";
+            const method = habitId ? "PUT" : "POST";
+
+            const response = await fetch(url, {
+                method: method,
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(data)
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                document.getElementById("habitMessage").innerText = errorText;
+                return;
+            }
+
+            await response.json();
+            document.getElementById("habitMessage").innerText =
+                habitId ? "Habit updated successfully" : "Habit saved successfully";
+
+            cancelEdit();
+            window.location.reload();
+        });
+    </script>
+</body>
+</html>
